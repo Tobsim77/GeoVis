@@ -11,12 +11,22 @@ library(scales)
 
 options(shiny.maxRequestSize = 20 * 1024^2)
 
+# Diese Dateien werden einmalig durch prepare_geovis.R erzeugt.
+required_files <- c(
+  "metadata_10min.json", "metadata_hourly.json",
+  "metadata_daily.json", "metadata_monthly.json",
+  file.path("data", "geovis_precomputed.rds")
+)
+missing_files <- required_files[!file.exists(required_files)]
+if (length(missing_files)) {
+  stop(
+    "GeoVis ist noch nicht vorbereitet. Zuerst source('prepare_geovis.R') ausfuehren. Fehlend: ",
+    paste(missing_files, collapse = ", ")
+  )
+}
+
 metadata_from <- function(filename, url) {
-  if (file.exists(filename)) {
-    jsonlite::fromJSON(filename)
-  } else {
-    jsonlite::fromJSON(url)
-  }
+  jsonlite::fromJSON(filename)
 }
 
 metadata_10min <- metadata_from(
@@ -162,26 +172,30 @@ ui <- navbarPage(
   ),
   nav_panel(
     "Trends",
+    sidebarLayout(
+      sidebarPanel(
         sliderInput("year_slider", "Years",
-                    min = 1990,
-                    max = lubridate::year(Sys.Date()),
-                    value = c(1990, lubridate::year(Sys.Date())),
-                    dragRange = TRUE,
-                    sep = ""
-        ),
+          min = 1990,
+          max = lubridate::year(Sys.Date()),
+          value = c(1990, lubridate::year(Sys.Date())),
+          dragRange = TRUE,
+          sep = ""
+        )
+      ),
+      mainPanel(
         navset_tab(
           id = "trend_subtab",
           nav_panel(
             "Trend",
             selectInput("variables2", "Variable",
-                        choices = c(
-                          metadata_daily$parameters |>
-                            filter(!is.na(unit), !(unit %in% c("Code (Synop)", "Code", "", "°"))) |>
-                            filter(!grepl("Beobachtungstermin", long_name)) |>
-                            pull(long_name),
-                          "Gesamtschneehöhe zum Beobachtungstermin I"
-                        ),
-                        selected = "Lufttemperatur 2m Mittelwert"
+              choices = c(
+                metadata_daily$parameters |>
+                  filter(!is.na(unit), !(unit %in% c("Code (Synop)", "Code", "", "°"))) |>
+                  filter(!grepl("Beobachtungstermin", long_name)) |>
+                  pull(long_name),
+                "Gesamtschneehöhe zum Beobachtungstermin I"
+              ),
+              selected = "Lufttemperatur 2m Mittelwert"
             ),
             textOutput("text2"),
             plotlyOutput("plot1")
@@ -193,8 +207,8 @@ ui <- navbarPage(
             textOutput("text_heatwave_def")
           )
         )
-      
-    
+      )
+    )
   ),
   nav_panel(
     "Slopes",
@@ -319,7 +333,7 @@ server <- function(input, output, session) {
     link <- paste0(
       "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d?",
       "parameters=", v[1], "&start=", start_date,
-      "&end=", end_date, "&", id_query(current_ids()),
+      "&end=", end_date, "&", id_query(if (input$location == "ÖSTERREICH") national_ids else station_ids(metadata_daily, input$location)),
       "&output_format=csv"
     )
     dat <- read_geo_csv(link)
