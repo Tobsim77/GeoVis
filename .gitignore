@@ -1,3 +1,6 @@
 /rsconnect/
 .Rproj.user
 historical_grid_data.rds
+.RData
+renv/library/
+renv/staging/
